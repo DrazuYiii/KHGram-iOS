@@ -53,6 +53,17 @@ jobs:
         run: |
           python3 build-system/Make/ImportCertificates.py --path build-system/fake-codesigning/certs || true
 
+      - name: Renew expired fake provisioning profiles
+        run: |
+          openssl pkcs12 -legacy -in build-system/fake-codesigning/certs/SelfSigned.p12 -passin pass: -nodes -out /tmp/selfsigned.pem 2>/dev/null || openssl pkcs12 -in build-system/fake-codesigning/certs/SelfSigned.p12 -passin pass: -nodes -out /tmp/selfsigned.pem
+          for f in build-system/fake-codesigning/profiles/*.mobileprovision; do
+            openssl smime -verify -inform DER -noverify -in "$f" -out /tmp/profile.plist
+            python3 -c "import re; s=open('/tmp/profile.plist').read(); s=re.sub(r'(<key>ExpirationDate</key>\s*<date>)[^<]+', r'\g<1>2029-10-30T17:06:30Z', s); open('/tmp/profile.plist','w').write(s)"
+            openssl smime -sign -binary -in /tmp/profile.plist -out "$f.new" -outform DER -signer /tmp/selfsigned.pem -inkey /tmp/selfsigned.pem -nodetach
+            mv "$f.new" "$f"
+            echo "renewed $f"
+          done
+
       - name: Build IPA (release_arm64, fake codesigning)
         run: |
           python3 -u build-system/Make/Make.py \
