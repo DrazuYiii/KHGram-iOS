@@ -90,6 +90,34 @@ jobs:
               print(f"patched {path}")
           PY
           grep -rn "reservedRegions(kind:" submodules --include="*.swift" || echo "no reservedRegions(kind:) calls left"
+          # Same problem in DebugSettingsUI: SimPlanStatusCheck.swift uses the
+          # iOS 27 CTCellularPlanStatus* types, absent from the macos-26 SDK,
+          # so @available(iOS 27.0, *) does not help at compile time. Replace
+          # the debug-only SIM plan check with a stub that keeps the public
+          # entry point and just explains it needs the iOS 27 SDK.
+          python3 - <<'PYEOF'
+          import pathlib
+          p = pathlib.Path("submodules/DebugSettingsUI/Sources/SimPlanStatusCheck.swift")
+          assert "CTCellularPlanStatus" in p.read_text(), "expected CTCellularPlanStatus in SimPlanStatusCheck.swift"
+          p.write_text('''import Foundation
+          import UIKit
+          import Display
+          import AccountContext
+          import ComponentFlow
+          import AlertComponent
+
+          // Stubbed by CI (build-ipa.yml): the real implementation uses the iOS 27
+          // cellular-plan-status API, which the macos-26 runner SDK does not have.
+          func presentSimPlanStatusCheck(context: AccountContext, present: @escaping (ViewController) -> Void) {
+              present(AlertScreen(context: context, content: [
+                  AnyComponentWithIdentity(id: "title", component: AnyComponent(AlertTitleComponent(title: "SIM Plan Check"))),
+                  AnyComponentWithIdentity(id: "text", component: AnyComponent(AlertTextComponent(content: .plain("Needs iOS 27 or later. This iPhone runs iOS \\(UIDevice.current.systemVersion)."))))
+              ], actions: [.init(title: "OK", type: .default)]))
+          }
+          ''')
+          print("stubbed SimPlanStatusCheck.swift")
+          PYEOF
+          if grep -rn "CTCellularPlanStatus" submodules --include="*.swift"; then echo "::error::CTCellularPlanStatus still present"; exit 1; else echo "no CTCellularPlanStatus left"; fi
 
       - name: Build IPA (release_arm64, fake codesigning)
         run: |
