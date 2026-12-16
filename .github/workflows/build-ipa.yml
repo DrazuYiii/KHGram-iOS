@@ -64,6 +64,33 @@ jobs:
             echo "renewed $f"
           done
 
+      - name: Patch iOS 27.1-only API for macos-26 SDK
+        run: |
+          # Upstream targets Xcode 27.1 (versions.json); the macos-26 runner SDK
+          # has no UIView.reservedRegions(kind:), so compilation fails even
+          # behind #available(iOS 27.1, *). Fall back to the pre-27.1 behavior
+          # (empty/nil; the layout table fallback still applies).
+          python3 - <<'PY'
+          import pathlib
+          patches = {
+              "submodules/Display/Source/ReservedArea.swift": (
+                  "return view.reservedRegions(kind: .occlusion).filter(\\.isActive).map(\\.frame)",
+                  "return []",
+              ),
+              "submodules/Display/Source/WindowContent.swift": (
+                  "return self.eventView.reservedRegions(kind: .division).first(where: \\.isActive)?.frame",
+                  "return nil",
+              ),
+          }
+          for path, (old, new) in patches.items():
+              p = pathlib.Path(path)
+              s = p.read_text()
+              assert old in s, f"pattern not found in {path}"
+              p.write_text(s.replace(old, new))
+              print(f"patched {path}")
+          PY
+          grep -rn "reservedRegions(kind:" submodules --include="*.swift" || echo "no reservedRegions(kind:) calls left"
+
       - name: Build IPA (release_arm64, fake codesigning)
         run: |
           python3 -u build-system/Make/Make.py \
