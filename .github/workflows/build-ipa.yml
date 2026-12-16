@@ -119,6 +119,16 @@ jobs:
           PYEOF
           if grep -rn "CTCellularPlanStatus" submodules --include="*.swift"; then echo "::error::CTCellularPlanStatus still present"; exit 1; else echo "no CTCellularPlanStatus left"; fi
 
+      - name: Work around Swift compiler crash (ShareScreen OSSACompleteLifetime)
+        run: |
+          # Swift 6.3.3 (macos-26 runner) crashes in CopyPropagation /
+          # OSSACompleteLifetime compiling ShareScreen.init; the compiler
+          # itself suggests -disable-sil-ownership-verifier. Pass it to every
+          # Swift compile via .bazelrc.
+          echo 'build --swiftcopt=-Xfrontend' >> .bazelrc
+          echo 'build --swiftcopt=-disable-sil-ownership-verifier' >> .bazelrc
+          tail -3 .bazelrc
+
       - name: Build IPA (release_arm64, fake codesigning)
         run: |
           python3 -u build-system/Make/Make.py \
