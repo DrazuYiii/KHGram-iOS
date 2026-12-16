@@ -125,8 +125,13 @@ jobs:
           # OSSACompleteLifetime compiling ShareScreen.init; the compiler
           # itself suggests -disable-sil-ownership-verifier. Pass it to every
           # Swift compile via .bazelrc.
-          echo 'build --swiftcopt=-Xfrontend' >> .bazelrc
-          echo 'build --swiftcopt=-disable-sil-ownership-verifier' >> .bazelrc
+          # --swiftcopt is only a flag_alias in rules_swift's own .bazelrc;
+          # this repo must use the real build setting name (run #13 failed
+          # with "Unrecognized option: --swiftcopt=-Xfrontend").
+          echo 'build --@build_bazel_rules_swift//swift:copt=-Xfrontend' >> .bazelrc
+          echo 'build --@build_bazel_rules_swift//swift:copt=-disable-sil-ownership-verifier' >> .bazelrc
+          echo 'build --@build_bazel_rules_swift//swift:exec_copt=-Xfrontend' >> .bazelrc
+          echo 'build --@build_bazel_rules_swift//swift:exec_copt=-disable-sil-ownership-verifier' >> .bazelrc
           tail -3 .bazelrc
 
       - name: Build IPA (release_arm64, fake codesigning)
