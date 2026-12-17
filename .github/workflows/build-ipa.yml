@@ -162,9 +162,19 @@ jobs:
 
       - name: Collect IPA
         run: |
+          # Make.py leaves the IPA at bazel-bin/Telegram/Telegram.ipa, but
+          # bazel-bin is a symlink into the bazel output base, so plain
+          # `find .` never descends into it (run #45 attempt 2: build step
+          # succeeded in 2h28m, Collect found no .ipa, upload failed).
           mkdir -p out
-          find . -name "*.ipa" -not -path "./out/*" -print -exec cp {} out/KHGram-unsigned.ipa \; | head -5
+          ls -lh bazel-bin/Telegram/ || true
+          if [ -f bazel-bin/Telegram/Telegram.ipa ]; then
+            cp -L bazel-bin/Telegram/Telegram.ipa out/KHGram-unsigned.ipa
+          else
+            find -L bazel-bin -name "*.ipa" -print -exec cp -L {} out/KHGram-unsigned.ipa \; | head -5
+          fi
           ls -lh out/
+          test -s out/KHGram-unsigned.ipa
 
       - name: Upload IPA artifact
         uses: actions/upload-artifact@v4
