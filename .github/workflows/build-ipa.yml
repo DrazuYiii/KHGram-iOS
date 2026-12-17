@@ -118,6 +118,21 @@ jobs:
           print("stubbed SimPlanStatusCheck.swift")
           PYEOF
           if grep -rn "CTCellularPlanStatus" submodules --include="*.swift"; then echo "::error::CTCellularPlanStatus still present"; exit 1; else echo "no CTCellularPlanStatus left"; fi
+          # ScreenCaptureKit is iOS 27-only; macos-26 runner iPhoneOS 26.5 SDK
+          # has no such framework, so -Wl,-weak_framework,ScreenCaptureKit in
+          # TelegramCallsUI/BUILD fails the final link (run #44: ld: framework
+          # 'ScreenCaptureKit' not found). Swift side is #if canImport-guarded,
+          # so dropping the link flag is safe; ReplayKit fallback applies.
+          python3 - <<'PYEOF2'
+          import pathlib
+          p = pathlib.Path("submodules/TelegramCallsUI/BUILD")
+          s = p.read_text()
+          old = '"//conditions:default": ["-Wl,-weak_framework,ScreenCaptureKit"],'
+          assert old in s, "weak_framework ScreenCaptureKit line not found"
+          p.write_text(s.replace(old, '"//conditions:default": [],'))
+          print("dropped -weak_framework ScreenCaptureKit")
+          PYEOF2
+          if grep -rn "weak_framework,ScreenCaptureKit" submodules/TelegramCallsUI/BUILD; then echo "::error::still present"; exit 1; else echo "no weak_framework ScreenCaptureKit left"; fi
 
       - name: Work around Swift compiler crash (ShareScreen OSSACompleteLifetime)
         run: |
